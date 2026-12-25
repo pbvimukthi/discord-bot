@@ -37,12 +37,20 @@ class TicketsConfig:
 
 
 @dataclass(frozen=True)
+class AIConfig:
+    account_id: str
+    auth_token: str
+    model: str
+
+
+@dataclass(frozen=True)
 class BotConfig:
     token: str
     prefix: str
     channels: ChannelsConfig
     birthday: BirthdayConfig
     tickets: TicketsConfig
+    ai: AIConfig
 
 
 config = BotConfig(
@@ -59,6 +67,11 @@ config = BotConfig(
     tickets=TicketsConfig(
         category_id=_parse_int_env("TICKET_CATEGORY_ID"),
         staff_role_id=_parse_int_env("TICKET_STAFF_ROLE_ID"),
+    ),
+    ai=AIConfig(
+        account_id=os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip(),
+        auth_token=os.getenv("CLOUDFLARE_AUTH_TOKEN", "").strip(),
+        model=os.getenv("AI_MODEL", "@cf/zai-org/glm-4.7-flash").strip() or "@cf/zai-org/glm-4.7-flash",
     ),
 )
 

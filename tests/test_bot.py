@@ -2,13 +2,15 @@ from __future__ import annotations
 
 import asyncio
 import unittest
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from main import EXTENSIONS, MimiBot
-from src.config.config import config, validate_config
+from src.config.config import AIConfig, BotConfig, config, validate_config
 from src.config.voice_ranks import VOICE_MILESTONES, get_rank_progress
 from src.database.db import init_database
 from src.database.repositories.voice_repo import voice_repo
+from src.services.ai_service import AIService, _extract_ai_text, split_discord_message
 from src.services.mention_chat import get_mention_response
 from src.utils.time_utils import (
     format_birthday,
@@ -24,6 +26,9 @@ class TestMimiBot(unittest.TestCase):
         validate_config()
         self.assertTrue(bool(config.token))
         self.assertEqual(config.prefix, "?")
+        self.assertTrue(bool(config.ai.account_id))
+        self.assertTrue(bool(config.ai.auth_token))
+        self.assertEqual(config.ai.model, "@cf/zai-org/glm-4.7-flash")
         tz = ZoneInfo(config.birthday.timezone)
         self.assertIsNotNone(tz)
 
@@ -72,7 +77,55 @@ class TestMimiBot(unittest.TestCase):
             }
             loaded_cmds = {c.name for c in bot.commands}
             self.assertTrue(expected_cmds.issubset(loaded_cmds), f"Missing: {expected_cmds - loaded_cmds}")
+            self.assertFalse(bot._mark_message_seen(12345))
+            self.assertTrue(bot._mark_message_seen(12345))
             await bot.close()
+
+        asyncio.run(_check())
+
+    def test_ai_splitter_and_parser(self) -> None:
+        self.assertEqual(split_discord_message("hello"), ["hello"])
+        code = "```python\n" + ("print('hello world')\n" * 150) + "```"
+        parts = split_discord_message(code)
+        self.assertGreater(len(parts), 1)
+        for part in parts:
+            self.assertLessEqual(len(part), 2000)
+            self.assertEqual(part.count("```") % 2, 0)
+
+        self.assertEqual(_extract_ai_text({"result": {"response": "hi there"}}), "hi there")
+        self.assertEqual(
+            _extract_ai_text({"result": {"choices": [{"message": {"content": "from choices"}}]}}),
+            "from choices",
+        )
+        self.assertIsNone(_extract_ai_text({"result": {}}))
+
+    def test_ai_missing_credentials_handling(self) -> None:
+        async def _check() -> None:
+            svc = AIService()
+            no_acc = BotConfig(
+                token=config.token,
+                prefix=config.prefix,
+                channels=config.channels,
+                birthday=config.birthday,
+                tickets=config.tickets,
+                ai=AIConfig(account_id="", auth_token="tok", model="m"),
+            )
+            with patch("src.services.ai_service.config", no_acc):
+                res = await svc.ask("hello")
+                self.assertIn("Account ID", res)
+
+            no_tok = BotConfig(
+                token=config.token,
+                prefix=config.prefix,
+                channels=config.channels,
+                birthday=config.birthday,
+                tickets=config.tickets,
+                ai=AIConfig(account_id="acc", auth_token="", model="m"),
+            )
+            with patch("src.services.ai_service.config", no_tok):
+                res = await svc.ask("hello")
+                self.assertIn("API token", res)
+            await svc.close()
 
         asyncio.run(_check())
 

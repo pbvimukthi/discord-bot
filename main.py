@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 import re
 import signal
 
@@ -9,6 +10,7 @@ from discord.ext import commands
 
 from src.config.config import config, validate_config
 from src.database.db import close_database, init_database
+from src.services.ai_service import ai_service, split_discord_message
 from src.services.birthday_service import birthday_service
 from src.services.mention_chat import get_mention_response
 from src.services.ticket_service import ticket_service
@@ -41,6 +43,19 @@ class MimiBot(commands.Bot):
             help_command=None,
             case_insensitive=True,
         )
+        self._seen_message_ids: set[int] = set()
+        self._seen_message_order: deque[int] = deque()
+
+    def _mark_message_seen(self, message_id: int) -> bool:
+        """Returns True if message_id has already been processed."""
+        if message_id in self._seen_message_ids:
+            return True
+        self._seen_message_ids.add(message_id)
+        self._seen_message_order.append(message_id)
+        if len(self._seen_message_order) > 500:
+            oldest = self._seen_message_order.popleft()
+            self._seen_message_ids.discard(oldest)
+        return False
 
     async def setup_hook(self) -> None:
         # Register persistent ticket button views
@@ -59,22 +74,53 @@ class MimiBot(commands.Bot):
         if message.author.bot or message.guild is None:
             return
 
+        if self._mark_message_seen(message.id):
+            return
+
         if self.user is not None and self.user in message.mentions:
             content_without_mention = re.sub(
                 rf"<@!?{self.user.id}>", "", message.content
             ).strip()
 
+            if not content_without_mention:
+                return
+
             logger.info(f"[Mimi] Mention received from {message.author}: {content_without_mention}")
             response = get_mention_response(content_without_mention)
+            safe_mentions = discord.AllowedMentions(
+                everyone=False, users=False, roles=False, replied_user=False
+            )
+
             if response:
                 try:
-                    await message.reply(
-                        content=response,
-                        allowed_mentions=discord.AllowedMentions(replied_user=False),
-                    )
+                    await message.reply(content=response, allowed_mentions=safe_mentions)
                 except Exception as err:
                     logger.error(f"[Mimi] Failed to send mention response: {err}")
                 return
+
+            try:
+                async with message.channel.typing():
+                    ai_reply = await ai_service.ask(content_without_mention, bot_id=self.user.id)
+            except Exception:
+                ai_reply = await ai_service.ask(content_without_mention, bot_id=self.user.id)
+
+            chunks = split_discord_message(ai_reply)
+            for idx, chunk in enumerate(chunks):
+                try:
+                    if idx == 0:
+                        await message.reply(content=chunk, allowed_mentions=safe_mentions)
+                    else:
+                        await message.channel.send(content=chunk, allowed_mentions=safe_mentions)
+                except discord.HTTPException:
+                    try:
+                        await message.channel.send(content=chunk, allowed_mentions=safe_mentions)
+                    except Exception as err:
+                        logger.error(f"[MIMI-AI] Failed to send AI response chunk: {err}")
+                        break
+                except Exception as err:
+                    logger.error(f"[MIMI-AI] Failed to send AI response: {err}")
+                    break
+            return
 
         await self.process_commands(message)
 
@@ -82,6 +128,7 @@ class MimiBot(commands.Bot):
         logger.warn("Shutting down Mimi gracefully...")
         birthday_service.stop()
         await voice_service.flush_all_on_shutdown()
+        await ai_service.close()
         await super().close()
         close_database()
         logger.success("Mimi shut down cleanly. Bye bye! :3")
