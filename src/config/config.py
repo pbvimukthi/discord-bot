@@ -1,0 +1,78 @@
+from __future__ import annotations
+
+import os
+import sys
+from dataclasses import dataclass
+from dotenv import load_dotenv
+
+load_dotenv()
+
+
+def _parse_int_env(name: str) -> int | None:
+    val = os.getenv(name, "").strip()
+    if not val:
+        return None
+    try:
+        return int(val)
+    except ValueError:
+        return None
+
+
+@dataclass(frozen=True)
+class ChannelsConfig:
+    welcome: int | None
+    birthday: int | None
+    mod_log: int | None
+
+
+@dataclass(frozen=True)
+class BirthdayConfig:
+    timezone: str
+
+
+@dataclass(frozen=True)
+class TicketsConfig:
+    category_id: int | None
+    staff_role_id: int | None
+
+
+@dataclass(frozen=True)
+class BotConfig:
+    token: str
+    prefix: str
+    channels: ChannelsConfig
+    birthday: BirthdayConfig
+    tickets: TicketsConfig
+
+
+config = BotConfig(
+    token=os.getenv("DISCORD_TOKEN", "").strip(),
+    prefix=os.getenv("PREFIX", "!").strip() or "!",
+    channels=ChannelsConfig(
+        welcome=_parse_int_env("WELCOME_CHANNEL_ID"),
+        birthday=_parse_int_env("BIRTHDAY_CHANNEL_ID"),
+        mod_log=_parse_int_env("MOD_LOG_CHANNEL_ID"),
+    ),
+    birthday=BirthdayConfig(
+        timezone=os.getenv("BIRTHDAY_TIMEZONE", "Asia/Colombo").strip() or "Asia/Colombo",
+    ),
+    tickets=TicketsConfig(
+        category_id=_parse_int_env("TICKET_CATEGORY_ID"),
+        staff_role_id=_parse_int_env("TICKET_STAFF_ROLE_ID"),
+    ),
+)
+
+
+def validate_config() -> None:
+    """Checks required startup configuration."""
+    missing: list[str] = []
+
+    if not config.token or config.token == "your_discord_bot_token_here":
+        missing.append("DISCORD_TOKEN (in your .env file)")
+
+    if missing:
+        print("\n❌ [Mimi Startup Error] Missing required configuration:", file=sys.stderr)
+        for item in missing:
+            print(f"   - {item}", file=sys.stderr)
+        print("\nPlease create or edit your .env file with your valid credentials.\n", file=sys.stderr)
+        sys.exit(1)
