@@ -2,180 +2,127 @@
 
 A lightweight, modular Python Discord bot built with **`discord.py`**, **SQLite (WAL mode)**, and **Cloudflare Workers AI (`@cf/zai-org/glm-4.7-flash`)**.
 
-Mimi serves as an all-in-one community assistant for **TechyHub™**, featuring mention-triggered AI chat, playful mention responses, voice activity leveling with automatic role rewards, an interactive button-based support ticket system with transcripts, automated birthday announcements, welcome greetings, and full server moderation tools.
+Mimi serves as an all-in-one community assistant for **TechyHub™** with **`>`** as its exclusive command prefix, native **Discord `/` Slash Commands**, mention-triggered AI conversations, a multi-line **Announcement Composer (`/say` & `>say`)** with searchable role/user selectors, voice activity leveling with automatic role rewards, a persistent button-based ticket system with transcripts, automated birthday wishes, lavender-themed embeds, and full moderation tools.
 
 ---
 
 ## ✨ Features
 
 - **🤖 Mention-Based AI Chatbot (Cloudflare Workers AI)**
-  - Mention `@Mimi <your question>` anywhere in the server to chat with **`@cf/zai-org/glm-4.7-flash`**.
-  - Fully asynchronous HTTP requests via a pooled `aiohttp.ClientSession` for fast, non-blocking responses.
-  - Automatically splits responses exceeding Discord's 2,000-character limit while preserving fenced code blocks (` ```lang ... ``` `).
-  - Deduplicates message IDs to avoid duplicate replies, ignores empty mentions and other bots, and handles API errors/timeouts gracefully without leaking tokens.
-  - Built-in instant local replies for playful greetings and banter before calling the AI API.
+  - Mention `@Mimi <your message>` anywhere in the server to chat with **`@cf/zai-org/glm-4.7-flash`** — all valid mentions go straight to AI with zero prerecorded interception.
+  - Cute, bubbly, expressive, mood-adaptive Mimi personality defined in a single configurable file ([`src/config/personality.py`](src/config/personality.py)) — playful in casual chat, genuinely supportive in serious moments, and technically accurate for programming/study questions.
+  - Non-blocking async HTTP requests via a pooled `aiohttp.ClientSession` for fast responses on free hosting.
+  - Natural Markdown replies (not wrapped in clunky embeds) with automatic 2,000-character splitting that preserves fenced code blocks (` ```lang ... ``` `).
+  - Deduplicates message IDs, ignores bots and empty mentions, and handles timeouts/API errors safely without leaking credentials.
+- **📢 Multi-Line Announcement System (`/say` & `>say` — Admin Only)**
+  - **`/say` (Slash Composer):** Native Discord channel selector, mention-type choices (`None`, `Everyone`, `Role`, `User`), native searchable **Role** selector, native searchable **Member** selector, and either inline multi-line paste or an interactive **Multi-Line Paragraph Modal** when `message` is left blank.
+  - **`>say` (Prefix Composer):** Supports `>say <channel_id> [--everyone | --role <id> | --user <id>]` followed by multi-paragraph text preserving every line break, blank line, emoji, link, and Markdown style.
+  - Strict Administrator-only permissions, same-server channel/role/member enforcement, strict `discord.AllowedMentions` scoping (only the chosen mention can ping), and 2,000-character validation without silent truncation.
+- **💜 Unified Lavender & Purple Visual Identity**
+  - Centralized embed design system (`src/utils/embed_builder.py`) with a cohesive soft lavender, royal purple, pastel periwinkle, mint, buttercream, and coral-rose palette across Server Info, User Info, Help, Welcome cards, confirmations, warnings, and errors.
 - **🎙️ Voice Time Leveling & Auto-Roles**
-  - Tracks active time spent in voice and stage channels (automatically excluding bots and the server AFK channel).
-  - Persists sessions to SQLite every 60 seconds and flushes active sessions cleanly on shutdown so members never lose time.
-  - Awards **1 XP per 6 seconds** (`10 XP/min`) and automatically grants 7 cumulative milestone rank roles (with optional congratulatory DMs).
+  - Tracks active voice and stage sessions (excluding bots and AFK channels), flushes every 60 seconds and on shutdown, awards **1 XP per 6 seconds**, and automatically grants 7 cumulative milestone rank roles.
 - **🎫 Interactive Support Ticket System**
-  - Deployable ticket panel with persistent Discord UI buttons (**Create Ticket**, **Close Ticket**, **Reopen**, **Delete**) that continue working across bot restarts.
-  - Creates private channels with scoped permissions for the ticket creator, bot, and configured staff role.
-  - Automatically generates `.txt` transcripts upon closing and archives a copy to the moderation log channel.
+  - Persistent Discord UI buttons (**Create Ticket**, **Close Ticket**, **Reopen**, **Delete**) surviving restarts, scoped private channels, and `.txt` transcript exports archived to the mod log channel.
 - **🎂 Automated Birthday System**
-  - Runs a daily midnight check in the configured IANA timezone (default: `Asia/Colombo`), plus a 5-second startup catch-up check so wishes are never missed after downtime.
-  - Supports leap-day birthdays (`29-02`, celebrated on `28-02` in non-leap years) and logs sent wishes per year to prevent duplicates.
+  - Daily midnight check in the configured IANA timezone (default: `Asia/Colombo`) plus a 5-second startup catch-up check, leap-day (`29-02`) support, and per-year deduplication.
 - **🛡️ Moderation & Logging**
-  - Complete moderation toolkit (`warn`, `warnings`, `clearwarnings`, `timeout`, `untimeout`, `kick`, `ban`, `unban`, `purge`) with role-hierarchy validation and automatic embed logging to the mod log channel.
-- **👋 Welcome Greetings & Utilities**
-  - Welcomes newly joined non-bot members in the configured welcome channel and includes server/user/avatar/ping/help utilities.
+  - Hybrid prefix + slash moderation suite (`warn`, `warnings`, `clearwarnings`, `timeout`, `untimeout`, `kick`, `ban`, `unban`, `purge`) with role hierarchy checks and automatic mod-log embeds.
 
 ---
 
 ## ⚙️ How the Bot Works
 
 1. **Startup (`main.py`)**
-   - Loads `.env` configuration via `python-dotenv` and validates that `DISCORD_TOKEN` is set.
-   - Initializes `data/mimi.sqlite` with WAL mode and foreign keys enabled, creating tables and indexes if they do not exist.
-   - Registers persistent ticket button views in `setup_hook()` and loads all 6 Cog extensions from `src/cogs/`.
+   - Loads `.env` via `python-dotenv`, validates `DISCORD_TOKEN`, and enforces **`>`** as the prefix (`?` is completely disabled).
+   - Initializes `data/mimi.sqlite` in WAL mode with foreign keys enabled.
+   - Registers persistent ticket UI views, loads all 7 Cog extensions, registers the global slash error handler, and synchronizes Discord slash commands (guild-scoped if `SYNC_GUILD_ID` is set for development, or global in production).
 2. **Event Lifecycle (`src/cogs/events.py` & `main.py`)**
-   - **`on_ready`**: Sets presence (`Watching TechyHub™ | ?help 💕`), starts the background `BirthdayService` scheduler, and starts `VoiceService` (syncing any members already in voice channels).
-   - **`on_message`**: Ignores bots/DMs and deduplicates message IDs. If Mimi is mentioned with text, checks `mention_chat.py` for instant playful responses and otherwise queries `ai_service.py` (Cloudflare Workers AI). Non-mention messages fall through to prefix command processing.
-   - **`on_member_join`**: Sends a welcome message in the configured welcome channel.
+   - **`on_ready`**: Sets presence (`Watching TechyHub™ | >help & /help ✨`), ensures slash commands are synced, and starts `BirthdayService` and `VoiceService`.
+   - **`on_message`**: Ignores bots/DMs and deduplicates message IDs. Valid mentions go directly to `ai_service.ask()`; empty mentions stay silent; non-mention messages are processed only if they start with `>`.
+   - **`on_member_join`**: Sends a lavender welcome embed in `WELCOME_CHANNEL_ID`.
    - **`on_voice_state_update`**: Tracks joins, leaves, channel switches, and AFK transitions.
 3. **Graceful Shutdown**
-   - On `SIGINT` / `SIGTERM`, stops background schedulers, flushes all active voice sessions to SQLite, closes the `aiohttp` client session, disconnects from Discord, and closes the SQLite connection cleanly.
+   - Stops schedulers, flushes active voice sessions to SQLite, closes the pooled `aiohttp` session, disconnects cleanly from Discord, and closes SQLite.
 
 ---
 
-## 📋 Commands
+## 📋 Commands (`>` Prefix & `/` Slash)
 
-> **Note:** The default command prefix is `!` (configured as `?` in `.env` via `PREFIX`). Examples below use `?`.
+> **Prefix:** `>` is Mimi's **only** prefix (`?` is completely disabled so it never conflicts with Carl-bot or other bots). Most commands also work natively as Discord `/` slash commands.
 
-### 🤖 AI & Mention Chat
+### 🤖 AI Chat
 | Trigger | Description |
 | :--- | :--- |
-| `@Mimi <question>` | Ask Mimi anything using Cloudflare Workers AI (`@cf/zai-org/glm-4.7-flash`). |
-| `@Mimi hi` / `good morning` / `thanks` / etc. | Triggers instant built-in friendly or playful replies. |
+| `@Mimi <message>` | Mention Mimi with any greeting, question, or conversation to get an AI response powered by Cloudflare Workers AI (`@cf/zai-org/glm-4.7-flash`). |
+
+### 📢 Announcements (Administrator Only)
+| Interface | Usage | Description |
+| :--- | :--- | :--- |
+| **Slash** | `/say channel mention_type [message] [role] [user]` | Native channel selector, mention choices (`None`, `Everyone`, `Role`, `User`), searchable role/member selectors, and multi-line paste or Paragraph Modal composer. |
+| **Prefix** | `>say <channel_id> [--everyone \| --role <id> \| --user <id>]`<br>`<multi-line announcement>` | Multi-line prefix announcement composer preserving blank lines, paragraphs, emojis, links, and Markdown. |
 
 ### ⚙️ General Commands
-| Command | Aliases | Usage | Description |
+| Prefix | Slash | Aliases | Description |
 | :--- | :--- | :--- | :--- |
-| `?help` | `commands`, `cmds` | `?help [command]` | Show all commands or details for a specific command. |
-| `?ping` | — | `?ping` | Display roundtrip latency and WebSocket heartbeat ping. |
-| `?avatar` | `av`, `pfp` | `?avatar [@user]` | Show a user's high-resolution avatar and direct link. |
-| `?serverinfo` | `guildinfo`, `server` | `?serverinfo` | Display server statistics, owner, channels, boosts, and roles. |
-| `?userinfo` | `whois`, `uinfo` | `?userinfo [@user]` | Display member profile, join date, account age, and roles. |
+| `>help [command]` | `/help [query]` | `commands`, `cmds` | Show all commands or inspect a specific command. |
+| `>ping` | `/ping` | — | Display roundtrip latency and WebSocket heartbeat ping. |
+| `>avatar [@user]` | `/avatar [member]` | `av`, `pfp` | Show a member's high-resolution avatar. |
+| `>serverinfo` | `/serverinfo` | `guildinfo`, `server` | Redesigned server overview (Overview, Community, Channels, Details). |
+| `>userinfo [@user]` | `/userinfo [member]` | `whois`, `uinfo` | Clean member profile card (Identity, Dates, Roles). |
 
 ### 🎂 Birthday Commands
-| Command | Aliases | Usage | Permission | Description |
-| :--- | :--- | :--- | :--- | :--- |
-| `?birthday` | `bday` | `?birthday` | Everyone | View your registered birthday. |
-| `?birthday set` | — | `?birthday set DD-MM` | Everyone | Register or update your birthday (supports `29-02`). |
-| `?birthday remove` | `delete` | `?birthday remove` | Everyone | Remove your registered birthday. |
-| `?birthday help` | — | `?birthday help` | Everyone | Show birthday command usage guide. |
-| `?birthday set @user` | — | `?birthday set @user DD-MM` | Manage Server | Register/update another member's birthday. |
-| `?birthday remove @user` | — | `?birthday remove @user` | Manage Server | Remove another member's birthday. |
-| `?birthday list` | — | `?birthday list` | Manage Server | List up to 30 registered server birthdays chronologically. |
+| Prefix | Slash | Permission | Description |
+| :--- | :--- | :--- | :--- |
+| `>birthday` | `/birthday view` | Everyone | View your registered birthday. |
+| `>birthday set DD-MM` | `/birthday set date` | Everyone | Register or update your birthday (supports `29-02`). |
+| `>birthday remove` | `/birthday remove` | Everyone | Remove your registered birthday. |
+| `>birthday help` | `/birthday help` | Everyone | Show birthday system help. |
+| `>birthday set @user DD-MM` | `/birthday set date member` | Manage Server | Register/update another member's birthday. |
+| `>birthday remove @user` | `/birthday remove member` | Manage Server | Remove another member's birthday. |
+| `>birthday list` | `/birthday list` | Manage Server | View all registered server birthdays. |
 
 ### 🎙️ Voice Leveling Commands
-| Command | Aliases | Usage | Permission | Description |
+| Prefix | Slash | Aliases | Permission | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| `?voicetime` | `vt`, `voice` | `?voicetime [@user]` | Everyone | View total voice time, XP, leaderboard rank, and current tier. |
-| `?voicerank` | `vrank` | `?voicerank [@user]` | Everyone | View voice rank progress bar and all 7 milestone tiers. |
-| `?voicetop` | `vtop`, `voiceleaderboard`, `vlb` | `?voicetop` | Everyone | Show the Top 10 server voice activity leaderboard. |
-| `?setupvoice` | `setupvoiceranks` | `?setupvoice` | Manage Roles | Automatically create/link and save all 7 voice rank roles. |
+| `>voicetime [@user]` | `/voicetime [member]` | `vt`, `voice` | Everyone | View total voice time, XP, rank, and next milestone. |
+| `>voicerank [@user]` | `/voicerank [member]` | `vrank` | Everyone | View progress bar and all 7 voice milestone tiers. |
+| `>voicetop` | `/voicetop` | `vtop`, `voiceleaderboard`, `vlb` | Everyone | Show the Top 10 server voice leaderboard. |
+| `>setupvoice` | `/setupvoice` | `setupvoiceranks` | Manage Roles | Create/link and configure all 7 voice rank roles. |
 
-#### Voice Rank Milestones
-Previous rank roles are retained as members unlock higher tiers:
-
-| Tier | Role Name | Required Voice Time |
-| :--- | :--- | :--- |
-| 1 | `Quiet One 🗣️` | 0 hours |
-| 2 | `Chatterbox 💬` | 5 hours |
-| 3 | `Talkative 🎙️` | 15 hours |
-| 4 | `Social Butterfly 🦋` | 35 hours |
-| 5 | `Professional Yapper 📢` | 70 hours |
-| 6 | `Yap God 👑` | 120 hours |
-| 7 | `Yap Overlord 🔥` | 200 hours |
+#### Voice Rank Milestones (Cumulative)
+`Quiet One 🗣️` (0h) → `Chatterbox 💬` (5h) → `Talkative 🎙️` (15h) → `Social Butterfly 🦋` (35h) → `Professional Yapper 📢` (70h) → `Yap God 👑` (120h) → `Yap Overlord 🔥` (200h).
 
 ### 🎫 Ticket Commands
-| Command | Aliases | Usage | Permission | Description |
+| Prefix | Slash | Aliases | Permission | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| `?ticketpanel` | `ticketsetup`, `ticketsend` | `?ticketpanel` | Manage Server | Deploy the interactive ticket creation panel in the current channel. |
-| `?ticket close` | — | `?ticket close` | Inside ticket | Close the ticket, lock sender permissions, and generate a `.txt` transcript. |
-| `?ticket reopen` | — | `?ticket reopen` | Inside ticket | Reopen a closed ticket and restore user permissions. |
-| `?ticket delete` | — | `?ticket delete` | Staff Role / Manage Channels / Admin | Delete the ticket channel after a 5-second countdown. |
+| `>ticketpanel` | `/ticketpanel` | `ticketsetup`, `ticketsend` | Manage Server | Deploy the interactive ticket creation panel. |
+| `>ticket <close\|reopen\|delete>` | `/ticket <action>` | — | Ticket / Staff | Close (with `.txt` transcript), reopen, or delete a ticket channel. |
 
 ### 🛡️ Moderation Commands
-| Command | Aliases | Usage | Permission | Description |
+| Prefix | Slash | Aliases | Permission | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| `?warn` | — | `?warn @user [reason]` | Moderate Members | Issue and save a warning in SQLite (attempts to DM user). |
-| `?warnings` | `warns` | `?warnings @user` | Moderate Members | View a member's recorded warnings. |
-| `?clearwarnings` | `clearwarns`, `resetwarns` | `?clearwarnings @user` | Moderate Members | Clear all warnings for a member. |
-| `?timeout` | `mute` | `?timeout @user <duration> [reason]` | Moderate Members | Timeout a member (`s`, `m`, `h`, `d`, `w` — up to 28 days). |
-| `?untimeout` | `unmute` | `?untimeout @user [reason]` | Moderate Members | Remove an active timeout early. |
-| `?kick` | — | `?kick @user [reason]` | Kick Members | Kick a member from the server. |
-| `?ban` | — | `?ban @user [reason]` | Ban Members | Ban a member from the server. |
-| `?unban` | — | `?unban <USER_ID> [reason]` | Ban Members | Unban a user by their 17–20 digit Discord User ID. |
-| `?purge` | `clear`, `prune` | `?purge <1-100>` | Manage Messages | Bulk-delete 1 to 100 recent messages in the channel. |
-
----
-
-## 📁 Project Structure
-
-```text
-.
-├── main.py                              # Bot entrypoint, MimiBot class, mention/AI dispatch & graceful shutdown
-├── requirements.txt                     # Python dependencies
-├── .env                                 # Environment variables (gitignored)
-├── data/
-│   └── mimi.sqlite                      # SQLite database (auto-created on first run)
-├── src/
-│   ├── cogs/
-│   │   ├── birthday.py                  # ?birthday command
-│   │   ├── events.py                    # on_ready, on_member_join, on_voice_state_update, error handler
-│   │   ├── general.py                   # ?help, ?ping, ?avatar, ?serverinfo, ?userinfo
-│   │   ├── moderation.py                # ?warn, ?warnings, ?clearwarnings, ?timeout, ?untimeout, ?kick, ?ban, ?unban, ?purge
-│   │   ├── tickets.py                   # ?ticketpanel, ?ticket
-│   │   └── voice.py                     # ?setupvoice, ?voicetime, ?voicerank, ?voicetop
-│   ├── config/
-│   │   ├── config.py                    # Loads & validates .env settings
-│   │   └── voice_ranks.py               # 7 voice rank milestones & progress calculator
-│   ├── database/
-│   │   ├── db.py                        # SQLite connection (WAL mode) & schema initialization
-│   │   └── repositories/
-│   │       ├── birthday_repo.py
-│   │       ├── settings_repo.py
-│   │       ├── ticket_repo.py
-│   │       ├── voice_repo.py
-│   │       └── warning_repo.py
-│   ├── services/
-│   │   ├── ai_service.py                # Async Cloudflare Workers AI client & code-block-aware message splitter
-│   │   ├── birthday_service.py          # Daily timezone-aware birthday scheduler
-│   │   ├── mention_chat.py              # Instant local greeting/banter responses
-│   │   ├── ticket_service.py            # Persistent UI views, channel creation & transcript generator
-│   │   └── voice_service.py             # Active voice session tracker, periodic flush & auto-role awards
-│   └── utils/
-│       ├── embed_builder.py             # Mimi-themed Discord embed helpers
-│       ├── logger.py                    # Color-coded console logger
-│       ├── mod_logger.py                # Moderation log channel embed dispatcher
-│       ├── permissions.py               # Permission & role-hierarchy checks
-│       └── time_utils.py                # Date/birthday validation & duration parsing/formatting
-└── tests/
-    └── test_bot.py                      # Unit tests for config, DB, utils, AI splitter, and cog loading
-```
+| `>warn @user [reason]` | `/warn target [reason]` | — | Moderate Members | Warn a member and record it in SQLite. |
+| `>warnings @user` | `/warnings target` | `warns` | Moderate Members | View a member's recorded warnings. |
+| `>clearwarnings @user` | `/clearwarnings target` | `clearwarns`, `resetwarns` | Moderate Members | Clear all warnings for a member. |
+| `>timeout @user <dur> [reason]` | `/timeout target duration [reason]` | `mute` | Moderate Members | Timeout a member (`s`, `m`, `h`, `d`, `w` — max 28d). |
+| `>untimeout @user [reason]` | `/untimeout target [reason]` | `unmute` | Moderate Members | Remove a timeout early. |
+| `>kick @user [reason]` | `/kick target [reason]` | — | Kick Members | Kick a member from the server. |
+| `>ban @user [reason]` | `/ban target [reason]` | — | Ban Members | Ban a member from the server. |
+| `>unban <user_id> [reason]` | `/unban user_id [reason]` | — | Ban Members | Unban a user by Discord ID. |
+| `>purge <1-100>` | `/purge amount` | `clear`, `prune` | Manage Messages | Bulk-delete 1–100 recent messages. |
 
 ---
 
 ## 🔧 Configuration (`.env`)
 
-Create a `.env` file in the project root with the following variables (never commit `.env` to GitHub):
+Create a `.env` file in the project root (never commit `.env` to GitHub):
 
 ```env
 # Discord Bot Settings
 DISCORD_TOKEN=your_discord_bot_token_here
-PREFIX=?
+PREFIX=>
+SYNC_GUILD_ID=
 
 # Channel Configuration
 WELCOME_CHANNEL_ID=123456789012345678
@@ -193,60 +140,18 @@ CLOUDFLARE_AUTH_TOKEN=your_cloudflare_api_token
 AI_MODEL=@cf/zai-org/glm-4.7-flash
 ```
 
-### Required Discord Developer Portal Intents
-Under **Discord Developer Portal → Your App → Bot → Privileged Gateway Intents**, enable:
-- **Server Members Intent** (`members`) — required for welcome greetings and member lookup.
-- **Message Content Intent** (`message_content`) — required for prefix commands and mention-based AI chat.
+### Required Discord Developer Portal Setup
+1. **Privileged Gateway Intents** (**Bot** tab): Enable **Server Members Intent** and **Message Content Intent**.
+2. **OAuth2 Invite Scopes** (**OAuth2 → URL Generator**): Select **both** `bot` and **`applications.commands`** (required for `/` slash commands to appear in Discord!).
 
 ---
 
-## 🚀 Local Setup & Running
+## ☁️ Deploying on FPS.ms (Free Tier Friendly)
 
-**Prerequisites:** Python 3.10+
-
-```bash
-# 1. Clone the repository
-git clone <your-repo-url>
-cd <repo-folder>
-
-# 2. Create and activate a virtual environment
-python -m venv .venv
-
-# Windows (PowerShell)
-.venv\Scripts\Activate.ps1
-# Linux / macOS
-source .venv/bin/activate
-
-# 3. Install dependencies
-pip install -r requirements.txt
-
-# 4. Create your .env file (see Configuration above)
-
-# 5. Start the bot
-python main.py
-```
-
----
-
-## ☁️ Deploying on FPS.ms
-
-1. Create a **Python** Discord bot server on [panel.fps.ms](https://panel.fps.ms).
-2. Upload `main.py`, `requirements.txt`, `src/`, and `data/` (optional if migrating existing data). Do **not** upload `.venv/` or `__pycache__/`.
-3. Configure your environment variables either by uploading `.env` or setting them in the panel's **Startup / Environment** tab (`DISCORD_TOKEN`, `PREFIX`, channel/ticket IDs, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AUTH_TOKEN`, `AI_MODEL`).
-4. Set the startup script to `main.py` and start the server from the **Console** tab.
-
----
-
-## 🗄️ SQLite Database Schema
-
-The bot automatically manages 7 tables in `data/mimi.sqlite`:
-- `guild_settings` — Per-guild channel, timezone, and ticket settings (falls back to `.env`).
-- `birthdays` — Registered member birthdays (`day`, `month`).
-- `birthday_logs` — Yearly wish delivery log to prevent duplicate birthday announcements.
-- `voice_users` — Accumulated `total_seconds` and `xp` per member per guild.
-- `voice_role_config` — Role IDs created or linked by `?setupvoice`.
-- `tickets` — Open/closed support tickets linked by channel ID.
-- `warnings` — Moderation warning history per member.
+- Uses only 4 lightweight packages (`discord.py`, `aiohttp`, `python-dotenv`, `tzdata`) — no local AI models, no GPUs, and a single reused `aiohttp.ClientSession`.
+- Upload `main.py`, `requirements.txt`, `src/`, and `data/` (do not upload `.venv/` or `__pycache__/`).
+- Set environment variables in the FPS.ms panel (update `PREFIX` to `>` and leave `SYNC_GUILD_ID` empty for global slash sync, or set your server ID for instant guild sync during testing).
+- Ensure startup script is `main.py` and restart the server from the **Console** tab.
 
 ---
 

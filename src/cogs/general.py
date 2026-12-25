@@ -1,32 +1,41 @@
-from __future__ import annotations
+from typing import Optional
 
 import discord
+from discord import app_commands
 from discord.ext import commands
 
 from src.config.config import config
-from src.utils.embed_builder import create_mimi_embed, error_embed
+from src.utils.embed_builder import (
+    create_mimi_embed,
+    error_embed,
+    help_embed,
+    server_info_embed,
+    user_info_embed,
+)
 
 
 class GeneralCog(commands.Cog, name="general"):
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
 
-    @commands.command(
+    @commands.hybrid_command(
         name="help",
         aliases=["commands", "cmds"],
+        usage=">help [command]",
         help="Shows all available bot commands or detailed information about a specific command.",
     )
-    async def help_cmd(self, ctx: commands.Context, query: str | None = None) -> None:
+    @app_commands.describe(query="Optional command name to inspect in detail")
+    async def help_cmd(self, ctx: commands.Context, query: Optional[str] = None) -> None:
         prefix = config.prefix
 
         if query:
-            clean_query = query.lower().lstrip("!?")
+            clean_query = query.lower().lstrip(">/")
             cmd = self.bot.get_command(clean_query)
             if cmd is None:
                 await ctx.reply(
                     embed=error_embed(
                         "Command Not Found",
-                        f"I couldn't find a command named `{clean_query}`! Use `{prefix}help` to see the full list :3",
+                        f"I couldn't find a command named `{clean_query}`! Use `{prefix}help` or `/help` to see the full list :3",
                     )
                 )
                 return
@@ -35,8 +44,8 @@ class GeneralCog(commands.Cog, name="general"):
             usage = cmd.usage or f"{prefix}{cmd.name}"
             aliases_str = ", ".join(f"`{prefix}{a}`" for a in cmd.aliases) if cmd.aliases else "None"
 
-            embed = create_mimi_embed(
-                title=f"📖 Command Details: {prefix}{cmd.name}",
+            embed = help_embed(
+                title=f"Command Details: {prefix}{cmd.name}",
                 description=cmd.help or "No description available.",
             )
             embed.add_field(name="📌 Usage", value=f"`{usage}`", inline=True)
@@ -45,101 +54,117 @@ class GeneralCog(commands.Cog, name="general"):
             await ctx.reply(embed=embed)
             return
 
-        embed = create_mimi_embed(
-            title="🌸 Mimi — TechyHub™ Bot Commands",
+        embed = help_embed(
+            title="Mimi — TechyHub™ Assistant Commands",
             description=(
-                f"Heyy {ctx.author.mention}! 💕 I am Mimi, your friendly server assistant!\n"
-                f"Below is the complete list of everything I can do. Type `{prefix}help <command>` for detailed information on any command!"
+                f"Heyy {ctx.author.mention}! ✨ I'm Mimi — use prefix **`{prefix}`** or native **`/` slash commands**!\n"
+                f"Mention me (`@Mimi <question>`) anytime to chat with AI, or run `{prefix}help <command>` for details."
             ),
+        )
+        embed.add_field(
+            name="🤖 AI Chat & Announcements",
+            value=(
+                "`@Mimi <message>` — Chat with Mimi (powered by Cloudflare GLM-4.7-Flash).\n"
+                f"`/say` • `{prefix}say <channel_id> [--everyone|--role|--user]` — (Admin) Send formatted announcements."
+            ),
+            inline=False,
         )
         embed.add_field(
             name="🎂 Birthday System",
             value=(
-                f"`{prefix}birthday set DD-MM` — Register your birthday.\n"
-                f"`{prefix}birthday` — View your registered birthday.\n"
-                f"`{prefix}birthday remove` — Remove your birthday.\n"
-                f"`{prefix}birthday list` — (Admin) View registered birthdays.\n"
-                f"`{prefix}birthday help` — Detailed birthday command guide."
+                f"`{prefix}birthday` • `/birthday view` — View your registered birthday.\n"
+                f"`{prefix}birthday set DD-MM` • `/birthday set` — Register or update a birthday.\n"
+                f"`{prefix}birthday remove` • `/birthday remove` — Remove a birthday.\n"
+                f"`{prefix}birthday list` • `/birthday list` — (Admin) View server birthdays."
             ),
             inline=False,
         )
         embed.add_field(
             name="🎙️ Voice Time Leveling",
             value=(
-                f"`{prefix}voicetime [@user]` — View total voice time & XP.\n"
-                f"`{prefix}voicerank [@user]` — Check voice rank & next tier.\n"
-                f"`{prefix}voicetop` — View server voice leaderboard.\n"
-                f"`{prefix}setupvoice` — (Admin) Create and configure all seven voice rank roles."
+                f"`{prefix}voicetime` / `/voicetime` — View voice time & XP.\n"
+                f"`{prefix}voicerank` / `/voicerank` — Check voice rank & next tier.\n"
+                f"`{prefix}voicetop` / `/voicetop` — View Top 10 voice leaderboard.\n"
+                f"`{prefix}setupvoice` / `/setupvoice` — (Admin) Configure all 7 voice rank roles."
             ),
             inline=False,
         )
         embed.add_field(
             name="🎫 Support Ticket System",
             value=(
-                f"`{prefix}ticketpanel` — (Admin) Deploy interactive ticket panel.\n"
-                f"`{prefix}ticket <close|reopen|delete>` — Manage ticket channel."
+                f"`{prefix}ticketpanel` / `/ticketpanel` — (Admin) Deploy interactive ticket panel.\n"
+                f"`{prefix}ticket` / `/ticket <close|reopen|delete>` — Manage a ticket channel."
             ),
             inline=False,
         )
         embed.add_field(
             name="🛡️ Moderation Tools",
             value=(
-                f"`{prefix}warn @user [reason]` • `{prefix}warnings @user` • `{prefix}clearwarnings @user`\n"
-                f"`{prefix}timeout @user <duration> [reason]` • `{prefix}untimeout @user`\n"
-                f"`{prefix}kick @user [reason]` • `{prefix}ban @user [reason]` • `{prefix}unban <id>`\n"
-                f"`{prefix}purge <1-100>` — Bulk delete recent messages."
+                f"`{prefix}warn` • `{prefix}warnings` • `{prefix}clearwarnings` (also `/warn`, `/warnings`, `/clearwarnings`)\n"
+                f"`{prefix}timeout` • `{prefix}untimeout` • `{prefix}kick` • `{prefix}ban` • `{prefix}unban` • `{prefix}purge`"
             ),
             inline=False,
         )
         embed.add_field(
             name="⚙️ General Commands",
             value=(
-                f"`{prefix}help [command]` • `{prefix}ping` • `{prefix}avatar [@user]`\n"
-                f"`{prefix}serverinfo` • `{prefix}userinfo [@user]`"
+                f"`{prefix}help` • `{prefix}ping` • `{prefix}avatar` • `{prefix}serverinfo` • `{prefix}userinfo`\n"
+                "*(All available as `/` slash commands too!)*"
             ),
             inline=False,
         )
         await ctx.reply(embed=embed)
 
-    @commands.command(
+    @commands.hybrid_command(
         name="ping",
+        usage=">ping",
         help="Shows Mimi's response latency and Discord WebSocket ping.",
     )
     async def ping_cmd(self, ctx: commands.Context) -> None:
         sent = await ctx.reply("🏓 Pinging...")
-        roundtrip = int((sent.created_at - ctx.message.created_at).total_seconds() * 1000)
+        origin_time = ctx.interaction.created_at if ctx.interaction else ctx.message.created_at
+        roundtrip = max(0, int((sent.created_at - origin_time).total_seconds() * 1000))
         ws_ping = round(self.bot.latency * 1000)
 
-        embed = create_mimi_embed(title="🏓 Pong! Mimi is Active!")
+        embed = create_mimi_embed(
+            title="🏓 Pong! Mimi is Active!",
+            description="All systems online and responsive ✨",
+        )
         embed.add_field(name="⚡ Roundtrip Latency", value=f"`{roundtrip}ms`", inline=True)
         embed.add_field(name="💓 WebSocket Heartbeat", value=f"`{ws_ping}ms`", inline=True)
         await sent.edit(content=None, embed=embed)
 
-    @commands.command(
+    @commands.hybrid_command(
         name="avatar",
         aliases=["av", "pfp"],
-        usage="?avatar [@user]",
+        usage=">avatar [@user]",
         help="Displays a user's high-resolution Discord avatar.",
     )
-    async def avatar_cmd(self, ctx: commands.Context, member: discord.Member | None = None) -> None:
+    @app_commands.describe(member="Member whose avatar you want to view")
+    async def avatar_cmd(self, ctx: commands.Context, member: Optional[discord.Member] = None) -> None:
         target = member or ctx.author
         avatar_url = target.display_avatar.with_size(1024).url
 
         embed = create_mimi_embed(
-            title=f"🖼️ {target.name}'s Avatar",
-            description=f"[Click here for direct image link]({avatar_url})",
+            title=f"🖼️ {target.display_name}'s Avatar",
+            description=f"[Open full-resolution avatar]({avatar_url})",
         )
         embed.set_image(url=avatar_url)
         await ctx.reply(embed=embed)
 
-    @commands.command(
+    @commands.hybrid_command(
         name="serverinfo",
         aliases=["guildinfo", "server"],
+        usage=">serverinfo",
         help="Displays detailed server information and statistics.",
     )
+    @commands.guild_only()
     async def serverinfo_cmd(self, ctx: commands.Context) -> None:
         guild = ctx.guild
         if guild is None:
+            await ctx.reply(
+                embed=error_embed("Server Only", "This command can only be used inside a server!")
+            )
             return
 
         owner = guild.owner
@@ -149,77 +174,29 @@ class GeneralCog(commands.Cog, name="general"):
             except Exception:
                 owner = None
 
-        total_members = guild.member_count or len(guild.members)
-        bot_count = sum(1 for m in guild.members if m.bot)
-        human_count = max(0, total_members - bot_count)
-
-        text_channels = len(guild.text_channels)
-        voice_channels = len(guild.voice_channels) + len(guild.stage_channels)
-        categories = len(guild.categories)
-
-        embed = create_mimi_embed(title=f"🏰 {guild.name} Server Information")
-        if guild.icon:
-            embed.set_thumbnail(url=guild.icon.with_size(512).url)
-
-        embed.add_field(name="👑 Server Owner", value=str(owner) if owner else "Unknown", inline=True)
-        embed.add_field(name="🆔 Server ID", value=f"`{guild.id}`", inline=True)
-        embed.add_field(name="📅 Created On", value=f"<t:{int(guild.created_at.timestamp())}:D>", inline=True)
-        embed.add_field(
-            name="👥 Members",
-            value=f"Total: **{total_members}**\nHumans: **{human_count}** | Bots: **{bot_count}**",
-            inline=True,
-        )
-        embed.add_field(
-            name="💬 Channels",
-            value=f"Text: **{text_channels}** | Voice: **{voice_channels}**\nCategories: **{categories}**",
-            inline=True,
-        )
-        embed.add_field(
-            name="💎 Nitro Boosts",
-            value=f"Tier: **{guild.premium_tier}** ({guild.premium_subscription_count or 0} boosts)",
-            inline=True,
-        )
-        embed.add_field(name="🎭 Roles", value=f"**{len(guild.roles)}** roles", inline=True)
+        embed = server_info_embed(guild, owner=owner)
         await ctx.reply(embed=embed)
 
-    @commands.command(
+    @commands.hybrid_command(
         name="userinfo",
         aliases=["whois", "uinfo"],
-        usage="?userinfo [@user]",
+        usage=">userinfo [@user]",
         help="Displays detailed information about a server member.",
     )
-    async def userinfo_cmd(self, ctx: commands.Context, member: discord.Member | None = None) -> None:
+    @commands.guild_only()
+    @app_commands.describe(member="Member whose profile you want to inspect")
+    async def userinfo_cmd(self, ctx: commands.Context, member: Optional[discord.Member] = None) -> None:
         if ctx.guild is None:
+            await ctx.reply(
+                embed=error_embed("Server Only", "This command can only be used inside a server!")
+            )
             return
+
         target = member or (ctx.author if isinstance(ctx.author, discord.Member) else None)
         if target is None:
             return
 
-        roles = [r.mention for r in reversed(target.roles) if r.id != ctx.guild.id]
-        if roles:
-            roles_display = (
-                f"{' '.join(roles[:8])} +{len(roles) - 8} more"
-                if len(roles) > 8
-                else " ".join(roles)
-            )
-        else:
-            roles_display = "None"
-
-        joined_str = (
-            f"<t:{int(target.joined_at.timestamp())}:D>"
-            if target.joined_at
-            else "Unknown"
-        )
-
-        embed = create_mimi_embed(title=f"👤 Member Profile: {target.name}")
-        embed.set_thumbnail(url=target.display_avatar.with_size(512).url)
-        embed.add_field(name="🏷️ Username", value=str(target), inline=True)
-        embed.add_field(name="🆔 User ID", value=f"`{target.id}`", inline=True)
-        embed.add_field(name="📛 Nickname", value=target.nick or "None", inline=True)
-        embed.add_field(name="📅 Account Created", value=f"<t:{int(target.created_at.timestamp())}:D>", inline=True)
-        embed.add_field(name="📥 Joined Server", value=joined_str, inline=True)
-        embed.add_field(name="🌟 Highest Role", value=target.top_role.mention, inline=True)
-        embed.add_field(name=f"🎭 Roles ({len(roles)})", value=roles_display, inline=False)
+        embed = user_info_embed(target, ctx.guild)
         await ctx.reply(embed=embed)
 
 

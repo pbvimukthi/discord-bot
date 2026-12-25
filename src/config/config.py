@@ -18,6 +18,19 @@ def _parse_int_env(name: str) -> int | None:
         return None
 
 
+def _resolve_prefix() -> str:
+    """Returns the active command prefix. Defaults to '>' and disallows '?'."""
+    raw = os.getenv("PREFIX", ">").strip()
+    if not raw or raw == "?":
+        if raw == "?":
+            print(
+                "⚠️ [Mimi Config] Legacy prefix '?' is no longer supported; using '>' instead.",
+                file=sys.stderr,
+            )
+        return ">"
+    return raw
+
+
 @dataclass(frozen=True)
 class ChannelsConfig:
     welcome: int | None
@@ -47,6 +60,7 @@ class AIConfig:
 class BotConfig:
     token: str
     prefix: str
+    sync_guild_id: int | None
     channels: ChannelsConfig
     birthday: BirthdayConfig
     tickets: TicketsConfig
@@ -55,7 +69,8 @@ class BotConfig:
 
 config = BotConfig(
     token=os.getenv("DISCORD_TOKEN", "").strip(),
-    prefix=os.getenv("PREFIX", "!").strip() or "!",
+    prefix=_resolve_prefix(),
+    sync_guild_id=_parse_int_env("SYNC_GUILD_ID"),
     channels=ChannelsConfig(
         welcome=_parse_int_env("WELCOME_CHANNEL_ID"),
         birthday=_parse_int_env("BIRTHDAY_CHANNEL_ID"),

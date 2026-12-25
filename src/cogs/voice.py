@@ -1,11 +1,12 @@
-from __future__ import annotations
+from typing import Optional
 
 import discord
+from discord import app_commands
 from discord.ext import commands
 
 from src.config.voice_ranks import VOICE_MILESTONES, get_rank_progress
 from src.database.repositories.voice_repo import voice_repo
-from src.utils.embed_builder import create_mimi_embed, error_embed, info_embed
+from src.utils.embed_builder import COLORS, create_mimi_embed, error_embed, info_embed
 from src.utils.time_utils import format_seconds
 
 
@@ -13,15 +14,16 @@ class VoiceCog(commands.Cog, name="voice"):
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
 
-    @commands.command(
+    @commands.hybrid_command(
         name="setupvoice",
         aliases=["setupvoiceranks"],
-        usage="?setupvoice",
+        usage=">setupvoice",
         help="Creates and configures all seven voice rank roles.",
     )
+    @commands.guild_only()
     async def setupvoice_cmd(self, ctx: commands.Context) -> None:
         if ctx.guild is None or not isinstance(ctx.author, discord.Member):
-            await ctx.reply("This command can only be used inside a server!")
+            await ctx.reply(embed=error_embed("Server Only", "This command can only be used inside a server!"))
             return
 
         if not ctx.author.guild_permissions.manage_roles:
@@ -73,7 +75,9 @@ class VoiceCog(commands.Cog, name="voice"):
 
             embed = create_mimi_embed(
                 title="🎙️ Voice Rank Setup Complete!",
-                description="Mimi has successfully configured the voice ranking system! 💕",
+                description="Mimi has successfully configured the voice ranking system! ✨",
+                color=COLORS["voice"],
+                footer_text="Mimi • Voice Ranking System ✨",
             )
             embed.add_field(
                 name="✨ Newly Created Roles",
@@ -90,24 +94,26 @@ class VoiceCog(commands.Cog, name="voice"):
                 value=f"**{len(created) + len(existing)}/7**",
                 inline=False,
             )
-            embed.set_footer(text="TechyHub™ • Mimi Voice Ranking System")
 
             await status_msg.edit(content=None, embed=embed)
         except Exception as err:
             await status_msg.edit(
-                content=(
-                    "❌ Something went wrong while setting up voice ranks. "
-                    f"Check my Manage Roles permission and role hierarchy: `{err}`"
-                )
+                content=None,
+                embed=error_embed(
+                    "Setup Failed",
+                    f"Something went wrong while setting up voice ranks. Check my **Manage Roles** permission and role hierarchy: `{err}`",
+                ),
             )
 
-    @commands.command(
+    @commands.hybrid_command(
         name="voicetime",
         aliases=["vt", "voice"],
-        usage="?voicetime [@user]",
+        usage=">voicetime [@user]",
         help="View your or another member's total time spent in voice channels.",
     )
-    async def voicetime_cmd(self, ctx: commands.Context, member: discord.Member | None = None) -> None:
+    @commands.guild_only()
+    @app_commands.describe(member="Member whose voice statistics you want to check")
+    async def voicetime_cmd(self, ctx: commands.Context, member: Optional[discord.Member] = None) -> None:
         if ctx.guild is None:
             return
         target = member or (ctx.author if isinstance(ctx.author, discord.Member) else None)
@@ -118,8 +124,8 @@ class VoiceCog(commands.Cog, name="voice"):
         progress = get_rank_progress(stats["total_seconds"])
         rank_pos = voice_repo.get_user_rank_position(ctx.guild.id, target.id)
 
-        embed = create_mimi_embed()
-        embed.set_author(name=f"{target.name}'s Voice Statistics", icon_url=target.display_avatar.url)
+        embed = create_mimi_embed(color=COLORS["voice"])
+        embed.set_author(name=f"{target.display_name}'s Voice Statistics", icon_url=target.display_avatar.url)
         embed.add_field(name="🎙️ Total Voice Time", value=f"**{format_seconds(stats['total_seconds'])}**", inline=True)
         embed.add_field(name="✨ Voice XP", value=f"**{stats['xp']:,} XP**", inline=True)
         embed.add_field(name="🏆 Leaderboard Rank", value=f"**#{rank_pos}**" if rank_pos else "Unranked", inline=True)
@@ -136,13 +142,15 @@ class VoiceCog(commands.Cog, name="voice"):
         )
         await ctx.reply(embed=embed)
 
-    @commands.command(
+    @commands.hybrid_command(
         name="voicerank",
         aliases=["vrank"],
-        usage="?voicerank [@user]",
+        usage=">voicerank [@user]",
         help="View your current voice rank milestone and progression details.",
     )
-    async def voicerank_cmd(self, ctx: commands.Context, member: discord.Member | None = None) -> None:
+    @commands.guild_only()
+    @app_commands.describe(member="Member whose voice rank progression you want to check")
+    async def voicerank_cmd(self, ctx: commands.Context, member: Optional[discord.Member] = None) -> None:
         if ctx.guild is None:
             return
         target = member or (ctx.author if isinstance(ctx.author, discord.Member) else None)
@@ -168,18 +176,20 @@ class VoiceCog(commands.Cog, name="voice"):
                 f"Total Logged: **{format_seconds(stats['total_seconds'])}**\n\n"
                 f"**Next Milestone:** {next_name}\n"
                 f"`[{progress_bar}]` **{progress.progress_percent}%**"
-            )
+            ),
+            color=COLORS["voice"],
         )
-        embed.set_author(name=f"{target.name}'s Voice Rank", icon_url=target.display_avatar.url)
+        embed.set_author(name=f"{target.display_name}'s Voice Rank", icon_url=target.display_avatar.url)
         embed.add_field(name="📜 All Milestone Tiers", value=tiers_text, inline=False)
         await ctx.reply(embed=embed)
 
-    @commands.command(
+    @commands.hybrid_command(
         name="voicetop",
         aliases=["vtop", "voiceleaderboard", "vlb"],
-        usage="?voicetop",
+        usage=">voicetop",
         help="Displays the top members with the most voice activity in the server.",
     )
+    @commands.guild_only()
     async def voicetop_cmd(self, ctx: commands.Context) -> None:
         if ctx.guild is None:
             return
@@ -205,8 +215,9 @@ class VoiceCog(commands.Cog, name="voice"):
             )
 
         embed = create_mimi_embed(
-            title="🎙️ TechyHub™ Voice Leaderboard : Top 10",
+            title="🎙️ TechyHub™ Voice Leaderboard • Top 10",
             description="\n\n".join(lines),
+            color=COLORS["voice"],
         )
         await ctx.reply(embed=embed)
 

@@ -7,15 +7,10 @@ from typing import Any
 import aiohttp
 
 from src.config.config import config
+from src.config.personality import MIMI_SYSTEM_PROMPT
 from src.utils.logger import logger
 
-SYSTEM_PROMPT = (
-    "You are a friendly, helpful, knowledgeable AI assistant living inside a Discord server. "
-    "Answer questions naturally, clearly, and conversationally. Be concise when possible, "
-    "but explain things properly when needed. You can help with programming, technology, gaming, "
-    "general knowledge, and everyday questions. Use Discord-friendly formatting. "
-    "Never pretend to know something you don't know."
-)
+SYSTEM_PROMPT = MIMI_SYSTEM_PROMPT
 
 _CODE_FENCE_RE = re.compile(r"```([a-zA-Z0-9_+-]*)")
 

@@ -1,12 +1,13 @@
-from __future__ import annotations
-
 import asyncio
 from datetime import datetime, timedelta, timezone
 import re
+from typing import Optional
 
 import discord
+from discord import app_commands
 from discord.ext import commands
 
+from src.config.config import config
 from src.database.repositories.warning_repo import warning_repo
 from src.utils.embed_builder import create_mimi_embed, error_embed, info_embed, success_embed
 from src.utils.mod_logger import log_mod_action
@@ -20,21 +21,24 @@ class ModerationCog(commands.Cog, name="moderation"):
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
 
-    @commands.command(
+    @commands.hybrid_command(
         name="warn",
-        usage="?warn @user [reason]",
+        usage=">warn @user [reason]",
         help="Issues an official warning to a member and records it in SQLite.",
     )
+    @commands.guild_only()
+    @app_commands.describe(target="Member to warn", reason="Reason for the warning")
     async def warn_cmd(
         self,
         ctx: commands.Context,
-        target: discord.Member | None = None,
+        target: Optional[discord.Member] = None,
         *,
         reason: str = "No reason provided",
     ) -> None:
         if ctx.guild is None or not isinstance(ctx.author, discord.Member) or ctx.guild.me is None:
             return
 
+        prefix = config.prefix
         if not has_permission(ctx.author, "moderate_members"):
             await ctx.reply(
                 embed=error_embed(
@@ -48,7 +52,7 @@ class ModerationCog(commands.Cog, name="moderation"):
             await ctx.reply(
                 embed=error_embed(
                     "Missing Target",
-                    "Please mention a member to warn (e.g. `?warn @user Inappropriate language`).",
+                    f"Please mention a member to warn (e.g. `{prefix}warn @user Inappropriate language`).",
                 )
             )
             return
@@ -89,16 +93,19 @@ class ModerationCog(commands.Cog, name="moderation"):
             )
         )
 
-    @commands.command(
+    @commands.hybrid_command(
         name="warnings",
         aliases=["warns"],
-        usage="?warnings @user",
+        usage=">warnings @user",
         help="View recorded warnings for a member.",
     )
-    async def warnings_cmd(self, ctx: commands.Context, target: discord.Member | None = None) -> None:
+    @commands.guild_only()
+    @app_commands.describe(target="Member whose warnings you want to inspect")
+    async def warnings_cmd(self, ctx: commands.Context, target: Optional[discord.Member] = None) -> None:
         if ctx.guild is None or not isinstance(ctx.author, discord.Member):
             return
 
+        prefix = config.prefix
         if not has_permission(ctx.author, "moderate_members"):
             await ctx.reply(
                 embed=error_embed(
@@ -112,7 +119,7 @@ class ModerationCog(commands.Cog, name="moderation"):
             await ctx.reply(
                 embed=error_embed(
                     "Missing Target",
-                    "Please mention a member whose warnings you want to check (e.g. `?warnings @user`).",
+                    f"Please mention a member whose warnings you want to check (e.g. `{prefix}warnings @user`).",
                 )
             )
             return
@@ -137,16 +144,19 @@ class ModerationCog(commands.Cog, name="moderation"):
         )
         await ctx.reply(embed=embed)
 
-    @commands.command(
+    @commands.hybrid_command(
         name="clearwarnings",
         aliases=["clearwarns", "resetwarns"],
-        usage="?clearwarnings @user",
+        usage=">clearwarnings @user",
         help="Clears all recorded warnings for a member.",
     )
-    async def clearwarnings_cmd(self, ctx: commands.Context, target: discord.Member | None = None) -> None:
+    @commands.guild_only()
+    @app_commands.describe(target="Member whose warnings you want to clear")
+    async def clearwarnings_cmd(self, ctx: commands.Context, target: Optional[discord.Member] = None) -> None:
         if ctx.guild is None or not isinstance(ctx.author, discord.Member):
             return
 
+        prefix = config.prefix
         if not has_permission(ctx.author, "moderate_members"):
             await ctx.reply(
                 embed=error_embed(
@@ -160,7 +170,7 @@ class ModerationCog(commands.Cog, name="moderation"):
             await ctx.reply(
                 embed=error_embed(
                     "Missing Target",
-                    "Please mention a member whose warnings you wish to clear (e.g. `?clearwarnings @user`).",
+                    f"Please mention a member whose warnings you wish to clear (e.g. `{prefix}clearwarnings @user`).",
                 )
             )
             return
@@ -188,23 +198,30 @@ class ModerationCog(commands.Cog, name="moderation"):
             )
         )
 
-    @commands.command(
+    @commands.hybrid_command(
         name="timeout",
         aliases=["mute"],
-        usage="?timeout @user <duration> [reason]",
+        usage=">timeout @user <duration> [reason]",
         help="Times out a server member for a specified duration (e.g. 10m, 1h, 1d).",
+    )
+    @commands.guild_only()
+    @app_commands.describe(
+        target="Member to timeout",
+        duration="Duration such as 10m, 2h, or 1d (max 28d)",
+        reason="Reason for timeout",
     )
     async def timeout_cmd(
         self,
         ctx: commands.Context,
-        target: discord.Member | None = None,
-        duration_str: str | None = None,
+        target: Optional[discord.Member] = None,
+        duration: Optional[str] = None,
         *,
         reason: str = "No reason provided",
     ) -> None:
         if ctx.guild is None or not isinstance(ctx.author, discord.Member) or ctx.guild.me is None:
             return
 
+        prefix = config.prefix
         if not has_permission(ctx.author, "moderate_members"):
             await ctx.reply(
                 embed=error_embed(
@@ -218,12 +235,12 @@ class ModerationCog(commands.Cog, name="moderation"):
             await ctx.reply(
                 embed=error_embed(
                     "Missing Target",
-                    "Please mention a member to timeout (e.g. `?timeout @user 10m Spamming`).",
+                    f"Please mention a member to timeout (e.g. `{prefix}timeout @user 10m Spamming`).",
                 )
             )
             return
 
-        duration_sec = parse_duration(duration_str)
+        duration_sec = parse_duration(duration)
         if duration_sec is None:
             await ctx.reply(
                 embed=error_embed(
@@ -270,22 +287,25 @@ class ModerationCog(commands.Cog, name="moderation"):
         except Exception as err:
             await ctx.reply(embed=error_embed("Timeout Failed", f"An error occurred: {err}"))
 
-    @commands.command(
+    @commands.hybrid_command(
         name="untimeout",
         aliases=["unmute"],
-        usage="?untimeout @user [reason]",
+        usage=">untimeout @user [reason]",
         help="Removes timeout from a member early.",
     )
+    @commands.guild_only()
+    @app_commands.describe(target="Member to remove timeout from", reason="Reason for removing timeout")
     async def untimeout_cmd(
         self,
         ctx: commands.Context,
-        target: discord.Member | None = None,
+        target: Optional[discord.Member] = None,
         *,
         reason: str = "No reason provided",
     ) -> None:
         if ctx.guild is None or not isinstance(ctx.author, discord.Member) or ctx.guild.me is None:
             return
 
+        prefix = config.prefix
         if not has_permission(ctx.author, "moderate_members"):
             await ctx.reply(
                 embed=error_embed(
@@ -299,14 +319,14 @@ class ModerationCog(commands.Cog, name="moderation"):
             await ctx.reply(
                 embed=error_embed(
                     "Missing Target",
-                    "Please mention a member to remove timeout from (e.g. `?untimeout @user`).",
+                    f"Please mention a member to remove timeout from (e.g. `{prefix}untimeout @user`).",
                 )
             )
             return
 
         if not target.is_timed_out():
             await ctx.reply(
-                embed=info_embed("Not Timed Out", f"{target.name} is not currently timed out.")
+                embed=info_embed("Not Timed Out", f"{target.display_name} is not currently timed out.")
             )
             return
 
@@ -324,21 +344,24 @@ class ModerationCog(commands.Cog, name="moderation"):
         except Exception as err:
             await ctx.reply(embed=error_embed("Action Failed", f"Could not remove timeout: {err}"))
 
-    @commands.command(
+    @commands.hybrid_command(
         name="kick",
-        usage="?kick @user [reason]",
+        usage=">kick @user [reason]",
         help="Kicks a member from the server.",
     )
+    @commands.guild_only()
+    @app_commands.describe(target="Member to kick", reason="Reason for kicking")
     async def kick_cmd(
         self,
         ctx: commands.Context,
-        target: discord.Member | None = None,
+        target: Optional[discord.Member] = None,
         *,
         reason: str = "No reason provided",
     ) -> None:
         if ctx.guild is None or not isinstance(ctx.author, discord.Member) or ctx.guild.me is None:
             return
 
+        prefix = config.prefix
         if not has_permission(ctx.author, "kick_members"):
             await ctx.reply(
                 embed=error_embed(
@@ -352,7 +375,7 @@ class ModerationCog(commands.Cog, name="moderation"):
             await ctx.reply(
                 embed=error_embed(
                     "Missing Target",
-                    "Please mention a valid member to kick (e.g. `?kick @user Inactive`).",
+                    f"Please mention a valid member to kick (e.g. `{prefix}kick @user Inactive`).",
                 )
             )
             return
@@ -379,21 +402,24 @@ class ModerationCog(commands.Cog, name="moderation"):
         except Exception as err:
             await ctx.reply(embed=error_embed("Kick Failed", f"An error occurred: {err}"))
 
-    @commands.command(
+    @commands.hybrid_command(
         name="ban",
-        usage="?ban @user [reason]",
+        usage=">ban @user [reason]",
         help="Bans a member from the server.",
     )
+    @commands.guild_only()
+    @app_commands.describe(target="Member to ban", reason="Reason for banning")
     async def ban_cmd(
         self,
         ctx: commands.Context,
-        target: discord.Member | None = None,
+        target: Optional[discord.Member] = None,
         *,
         reason: str = "No reason provided",
     ) -> None:
         if ctx.guild is None or not isinstance(ctx.author, discord.Member) or ctx.guild.me is None:
             return
 
+        prefix = config.prefix
         if not has_permission(ctx.author, "ban_members"):
             await ctx.reply(
                 embed=error_embed(
@@ -407,7 +433,7 @@ class ModerationCog(commands.Cog, name="moderation"):
             await ctx.reply(
                 embed=error_embed(
                     "Missing Target",
-                    "Please mention a valid member to ban (e.g. `?ban @user Spamming`).",
+                    f"Please mention a valid member to ban (e.g. `{prefix}ban @user Spamming`).",
                 )
             )
             return
@@ -434,21 +460,24 @@ class ModerationCog(commands.Cog, name="moderation"):
         except Exception as err:
             await ctx.reply(embed=error_embed("Ban Failed", f"An error occurred: {err}"))
 
-    @commands.command(
+    @commands.hybrid_command(
         name="unban",
-        usage="?unban USER_ID [reason]",
+        usage=">unban USER_ID [reason]",
         help="Unbans a previously banned user by their Discord user ID.",
     )
+    @commands.guild_only()
+    @app_commands.describe(user_id="17-20 digit Discord user ID to unban", reason="Reason for unbanning")
     async def unban_cmd(
         self,
         ctx: commands.Context,
-        user_id_str: str = "",
+        user_id: str = "",
         *,
         reason: str = "No reason provided",
     ) -> None:
         if ctx.guild is None or not isinstance(ctx.author, discord.Member):
             return
 
+        prefix = config.prefix
         if not has_permission(ctx.author, "ban_members"):
             await ctx.reply(
                 embed=error_embed(
@@ -458,23 +487,23 @@ class ModerationCog(commands.Cog, name="moderation"):
             )
             return
 
-        if not _USER_ID_RE.match(user_id_str):
+        if not _USER_ID_RE.match(user_id):
             await ctx.reply(
                 embed=error_embed(
                     "Invalid User ID",
-                    "Please provide a valid 17-20 digit Discord User ID (e.g. `?unban 123456789012345678 Appeal approved`).",
+                    f"Please provide a valid 17-20 digit Discord User ID (e.g. `{prefix}unban 123456789012345678 Appeal approved`).",
                 )
             )
             return
 
-        user_id = int(user_id_str)
+        parsed_id = int(user_id)
         try:
-            ban_entry = await ctx.guild.fetch_ban(discord.Object(id=user_id))
+            ban_entry = await ctx.guild.fetch_ban(discord.Object(id=parsed_id))
         except discord.NotFound:
             await ctx.reply(
                 embed=error_embed(
                     "User Not Banned",
-                    f"User ID `{user_id}` does not appear to be banned in this server.",
+                    f"User ID `{parsed_id}` does not appear to be banned in this server.",
                 )
             )
             return
@@ -495,28 +524,32 @@ class ModerationCog(commands.Cog, name="moderation"):
             await ctx.reply(
                 embed=success_embed(
                     "User Unbanned",
-                    f"Successfully unbanned **{ban_entry.user}** (`{user_id}`).",
+                    f"Successfully unbanned **{ban_entry.user}** (`{parsed_id}`).",
                 )
             )
         except Exception as err:
             await ctx.reply(embed=error_embed("Unban Failed", f"Could not unban user: {err}"))
 
-    @commands.command(
+    @commands.hybrid_command(
         name="purge",
         aliases=["clear", "prune"],
-        usage="?purge <amount>",
+        usage=">purge <amount>",
         help="Deletes a specified number of recent messages (1 to 100).",
     )
-    async def purge_cmd(self, ctx: commands.Context, amount_str: str = "") -> None:
+    @commands.guild_only()
+    @app_commands.describe(amount="Number of recent messages to delete (1 to 100)")
+    async def purge_cmd(self, ctx: commands.Context, amount: str = "") -> None:
         if ctx.guild is None or not isinstance(ctx.author, discord.Member) or not isinstance(ctx.channel, discord.TextChannel):
             return
 
+        prefix = config.prefix
         if not has_permission(ctx.author, "manage_messages"):
             await ctx.reply(
                 embed=error_embed(
                     "Permission Denied",
                     "You need the **Manage Messages** permission to purge messages! :3",
-                )
+                ),
+                ephemeral=bool(ctx.interaction),
             )
             return
 
@@ -525,31 +558,36 @@ class ModerationCog(commands.Cog, name="moderation"):
                 embed=error_embed(
                     "Missing Bot Permission",
                     "I do not have permission to delete messages in this channel!",
-                )
+                ),
+                ephemeral=bool(ctx.interaction),
             )
             return
 
         try:
-            amount = int(amount_str)
+            count = int(amount)
         except ValueError:
-            amount = 0
+            count = 0
 
-        if amount < 1 or amount > 100:
+        if count < 1 or count > 100:
             await ctx.reply(
                 embed=error_embed(
                     "Invalid Amount",
-                    "Please provide a number between **1** and **100** (e.g. `?purge 25`).",
-                )
+                    f"Please provide a number between **1** and **100** (e.g. `{prefix}purge 25`).",
+                ),
+                ephemeral=bool(ctx.interaction),
             )
             return
 
-        try:
-            await ctx.message.delete()
-        except Exception:
-            pass
+        if ctx.interaction is not None:
+            await ctx.defer(ephemeral=True)
+        else:
+            try:
+                await ctx.message.delete()
+            except Exception:
+                pass
 
         try:
-            deleted = await ctx.channel.purge(limit=amount)
+            deleted = await ctx.channel.purge(limit=count)
             await log_mod_action(
                 ctx.guild,
                 "Purge Messages",
@@ -558,19 +596,24 @@ class ModerationCog(commands.Cog, name="moderation"):
                 f"#{ctx.channel.name}",
                 f"Purged {len(deleted)} messages.",
             )
-            reply = await ctx.channel.send(
-                embed=success_embed(
-                    "Chat Cleared",
-                    f"Successfully purged **{len(deleted)}** message(s)! 🧹",
-                )
+            embed = success_embed(
+                "Chat Cleared",
+                f"Successfully purged **{len(deleted)}** message(s)! 🧹",
             )
-            await asyncio.sleep(4)
-            try:
-                await reply.delete()
-            except Exception:
-                pass
+            if ctx.interaction is not None:
+                await ctx.send(embed=embed, ephemeral=True)
+            else:
+                reply = await ctx.channel.send(embed=embed)
+                await asyncio.sleep(4)
+                try:
+                    await reply.delete()
+                except Exception:
+                    pass
         except Exception as err:
-            await ctx.channel.send(embed=error_embed("Purge Failed", f"An error occurred: {err}"))
+            if ctx.interaction is not None:
+                await ctx.send(embed=error_embed("Purge Failed", f"An error occurred: {err}"), ephemeral=True)
+            else:
+                await ctx.channel.send(embed=error_embed("Purge Failed", f"An error occurred: {err}"))
 
 
 async def setup(bot: commands.Bot) -> None:

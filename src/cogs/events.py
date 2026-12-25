@@ -7,7 +7,7 @@ from src.config.config import config
 from src.database.repositories.settings_repo import settings_repo
 from src.services.birthday_service import birthday_service
 from src.services.voice_service import voice_service
-from src.utils.embed_builder import error_embed
+from src.utils.embed_builder import error_embed, welcome_embed
 from src.utils.logger import logger
 
 
@@ -32,9 +32,14 @@ class EventsCog(commands.Cog):
             status=discord.Status.online,
             activity=discord.Activity(
                 type=discord.ActivityType.watching,
-                name=f"TechyHub™ | {config.prefix}help 💕",
+                name=f"TechyHub™ | {config.prefix}help & /help ✨",
             ),
         )
+
+        # Fallback slash sync if setup_hook did not run with application_id
+        sync_fn = getattr(self.bot, "sync_command_tree", None)
+        if callable(sync_fn):
+            await sync_fn()
 
         birthday_service.start(self.bot)
         voice_service.start(self.bot)
@@ -72,11 +77,8 @@ class EventsCog(commands.Cog):
                 return
 
         try:
-            welcome_msg = (
-                f"Heyy {member.mention} pookie! 💕 Welcome to the server! "
-                "Don't be shy and say hi to me! :3"
-            )
-            await channel.send(welcome_msg)
+            embed = welcome_embed(member, guild)
+            await channel.send(content=f"Welcome {member.mention}! 🌸", embed=embed)
             logger.info(f"Sent welcome greeting for new member {member} in {guild.name}.")
         except Exception as err:
             logger.error(f"Error sending welcome message for {member}: {err}")
@@ -96,6 +98,34 @@ class EventsCog(commands.Cog):
     @commands.Cog.listener()
     async def on_command_error(self, ctx: commands.Context, error: commands.CommandError) -> None:
         if isinstance(error, commands.CommandNotFound):
+            return
+
+        # Skip global fallback if the command defines its own error handler
+        if ctx.command is not None and ctx.command.has_error_handler():
+            return
+
+        if isinstance(error, commands.MissingPermissions):
+            try:
+                await ctx.reply(
+                    embed=error_embed(
+                        "Permission Denied",
+                        "You don't have the required server permissions to use this command!",
+                    )
+                )
+            except Exception:
+                pass
+            return
+
+        if isinstance(error, commands.NoPrivateMessage):
+            try:
+                await ctx.reply(
+                    embed=error_embed(
+                        "Server Only",
+                        "This command can only be used inside a server!",
+                    )
+                )
+            except Exception:
+                pass
             return
 
         original = getattr(error, "original", error)
