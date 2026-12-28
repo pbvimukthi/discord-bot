@@ -58,6 +58,16 @@ def init_database() -> None:
             PRIMARY KEY (guild_id, user_id, year)
         );
 
+        -- Active Birthday Role Assignments Table
+        CREATE TABLE IF NOT EXISTS birthday_role_assignments (
+            guild_id TEXT NOT NULL,
+            user_id TEXT NOT NULL,
+            role_id TEXT NOT NULL,
+            birthday_date TEXT NOT NULL,
+            assigned_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (guild_id, user_id, role_id)
+        );
+
         -- Voice Time & XP Table
         CREATE TABLE IF NOT EXISTS voice_users (
             guild_id TEXT NOT NULL,
@@ -100,6 +110,9 @@ def init_database() -> None:
         -- Performance Indexes
         CREATE INDEX IF NOT EXISTS idx_birthdays_date
             ON birthdays(month, day);
+
+        CREATE INDEX IF NOT EXISTS idx_birthday_roles_date
+            ON birthday_role_assignments(birthday_date);
 
         CREATE INDEX IF NOT EXISTS idx_voice_leaderboard
             ON voice_users(guild_id, total_seconds DESC);

@@ -240,3 +240,30 @@ def welcome_embed(member: discord.Member, guild: discord.Guild) -> discord.Embed
     if guild.member_count:
         embed.add_field(name="✨ Member Count", value=f"You're member **#{guild.member_count:,}**!", inline=True)
     return embed
+
+
+def birthday_embed(member: discord.Member, guild: discord.Guild) -> discord.Embed:
+    """Creates a cute lavender birthday announcement embed for an individual member."""
+    avatar_url: str | None = None
+    avatar = getattr(member, "display_avatar", None)
+    if avatar is not None:
+        try:
+            avatar_url = avatar.with_size(256).url
+        except Exception:
+            avatar_url = getattr(avatar, "url", None)
+
+    embed = create_mimi_embed(
+        title=f"🎂 Happy Birthday, {member.display_name}!",
+        description=(
+            f"HAPPY BIRTHDAY {member.mention} pookie!! 🎂💕\n"
+            "Hope your special day is filled with happiness, fun, and lots of cake!! :3"
+        ),
+        color=COLORS["mimi"],
+        thumbnail_url=avatar_url,
+    )
+    embed.add_field(
+        name="🎉 Celebration",
+        value=f"Wishing you the sweetest birthday ever in **{guild.name}**! ✨",
+        inline=False,
+    )
+    return embed

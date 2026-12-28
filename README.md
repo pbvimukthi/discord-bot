@@ -24,8 +24,10 @@ Mimi serves as an all-in-one community assistant for **TechyHub™** with **`>`*
   - Tracks active voice and stage sessions (excluding bots and AFK channels), flushes every 60 seconds and on shutdown, awards **1 XP per 6 seconds**, and automatically grants 7 cumulative milestone rank roles.
 - **🎫 Interactive Support Ticket System**
   - Persistent Discord UI buttons (**Create Ticket**, **Close Ticket**, **Reopen**, **Delete**) surviving restarts, scoped private channels, and `.txt` transcript exports archived to the mod log channel.
-- **🎂 Automated Birthday System**
+- **🎂 Automated Birthday System & Role Automation**
   - Daily midnight check in the configured IANA timezone (default: `Asia/Colombo`) plus a 5-second startup catch-up check, leap-day (`29-02`) support, and per-year deduplication.
+  - Sends an individual lavender birthday announcement (with real member-only Discord mention) for every member celebrating on the same day.
+  - Automatically assigns the configured **Birthday** role (`BIRTHDAY_ROLE_ID`) to all birthday members for the duration of their birthday, tracks bot-managed assignments in SQLite for restart recovery, and removes each expired role independently once the birthday ends.
 - **🛡️ Moderation & Logging**
   - Hybrid prefix + slash moderation suite (`warn`, `warnings`, `clearwarnings`, `timeout`, `untimeout`, `kick`, `ban`, `unban`, `purge`) with role hierarchy checks and automatic mod-log embeds.
 
@@ -124,9 +126,10 @@ DISCORD_TOKEN=your_discord_bot_token_here
 PREFIX=>
 SYNC_GUILD_ID=
 
-# Channel Configuration
+# Channel & Birthday Configuration
 WELCOME_CHANNEL_ID=123456789012345678
 BIRTHDAY_CHANNEL_ID=123456789012345678
+BIRTHDAY_ROLE_ID=1554823373299908618
 BIRTHDAY_TIMEZONE=Asia/Colombo
 MOD_LOG_CHANNEL_ID=123456789012345678
 
@@ -143,6 +146,10 @@ AI_MODEL=@cf/zai-org/glm-4.7-flash
 ### Required Discord Developer Portal Setup
 1. **Privileged Gateway Intents** (**Bot** tab): Enable **Server Members Intent** and **Message Content Intent**.
 2. **OAuth2 Invite Scopes** (**OAuth2 → URL Generator**): Select **both** `bot` and **`applications.commands`** (required for `/` slash commands to appear in Discord!).
+3. **Birthday Automation Permissions & Role Hierarchy**:
+   - Grant Mimi **Manage Roles**, **View Channels**, **Send Messages**, and **Embed Links** (in `BIRTHDAY_CHANNEL_ID`).
+   - Place Mimi's highest role **above** the configured **Birthday** role (`BIRTHDAY_ROLE_ID`) in **Server Settings → Roles** so Mimi can assign and remove it automatically.
+   - If `BIRTHDAY_ROLE_ID` is omitted or invalid, Mimi logs a warning and disables Birthday role automation while keeping birthday announcements active.
 
 ---
 

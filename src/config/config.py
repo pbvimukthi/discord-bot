@@ -18,6 +18,27 @@ def _parse_int_env(name: str) -> int | None:
         return None
 
 
+def parse_positive_int(raw: str | int | None) -> int | None:
+    """Parses a positive integer Discord snowflake ID, returning None if missing or invalid."""
+    if raw is None or isinstance(raw, bool):
+        return None
+    if isinstance(raw, int):
+        return raw if raw > 0 else None
+    text = str(raw).strip()
+    if not text:
+        return None
+    try:
+        parsed = int(text)
+    except ValueError:
+        return None
+    return parsed if parsed > 0 else None
+
+
+def _parse_birthday_role_env() -> tuple[int | None, str]:
+    raw = os.getenv("BIRTHDAY_ROLE_ID", "").strip()
+    return parse_positive_int(raw), raw
+
+
 def _resolve_prefix() -> str:
     """Returns the active command prefix. Defaults to '>' and disallows '?'."""
     raw = os.getenv("PREFIX", ">").strip()
@@ -41,6 +62,8 @@ class ChannelsConfig:
 @dataclass(frozen=True)
 class BirthdayConfig:
     timezone: str
+    role_id: int | None = None
+    role_id_raw: str = ""
 
 
 @dataclass(frozen=True)
@@ -67,6 +90,8 @@ class BotConfig:
     ai: AIConfig
 
 
+_birthday_role_id, _birthday_role_raw = _parse_birthday_role_env()
+
 config = BotConfig(
     token=os.getenv("DISCORD_TOKEN", "").strip(),
     prefix=_resolve_prefix(),
@@ -78,6 +103,8 @@ config = BotConfig(
     ),
     birthday=BirthdayConfig(
         timezone=os.getenv("BIRTHDAY_TIMEZONE", "Asia/Colombo").strip() or "Asia/Colombo",
+        role_id=_birthday_role_id,
+        role_id_raw=_birthday_role_raw,
     ),
     tickets=TicketsConfig(
         category_id=_parse_int_env("TICKET_CATEGORY_ID"),
